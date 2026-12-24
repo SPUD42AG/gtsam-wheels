@@ -1,0 +1,72 @@
+name: Build wheels
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: SystemCore and Linux ARM64, os: ubuntu-24.04-arm, artifact: linux-arm64 }
+          - { name: Linux x64, os: ubuntu-24.04, artifact: linux-x64 }
+          - { name: Windows x64, os: windows-2022, artifact: windows-x64 }
+          - { name: macOS, os: macos-15, artifact: macos }
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set up the Microsoft compiler
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with: { arch: x64 }
+      - uses: pypa/cibuildwheel@v4.4.0
+      - uses: actions/upload-artifact@v6
+        with:
+          name: wheel-${{ matrix.artifact }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+
+  with-robotpy:
+    name: Beside RobotPy (${{ matrix.artifact }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2022, artifact: windows-x64 }
+          - { os: macos-15, artifact: macos }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.15" }
+      - uses: actions/download-artifact@v7
+        with: { name: "wheel-${{ matrix.artifact }}", path: dist }
+      - shell: bash
+        run: |
+          python -m pip install robotpy==2027.1.0b1 dist/*.whl
+          python -c "import wpilib, wpimath; import runpy; runpy.run_path('tests/smoke_test.py')"
+          python -c "import runpy; runpy.run_path('tests/smoke_test.py'); import wpilib, wpimath"
+
+  publish:
+    name: Publish to PyPI
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, with-robotpy]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with: { pattern: wheel-*, path: dist, merge-multiple: true }
+      - uses: pypa/gh-action-pypi-publish@release/v1
