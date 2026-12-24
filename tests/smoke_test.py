@@ -26,7 +26,7 @@ def close(a, b):
     assert a.equals(b, 1e-3), f"{a} != {b}"
 
 
-# Batch solve from a poor initial guess, with a loop closure.
+# Batch solve from a poor initial guess, with a loop closure
 rng = np.random.default_rng(4915)
 graph = gtsam.NonlinearFactorGraph()
 guess = gtsam.Values()
@@ -40,7 +40,8 @@ result = gtsam.LevenbergMarquardtOptimizer(graph, guess).optimize()
 close(result.atPose2(X(STEPS - 1)), expected(STEPS - 1))
 print("Levenberg-Marquardt: ok")
 
-# Incremental solve, the way a robot would use it.
+
+# Incremental solve
 isam = gtsam.ISAM2()
 for i in range(STEPS):
     new = gtsam.NonlinearFactorGraph()
@@ -72,7 +73,8 @@ solved = gtsam.LevenbergMarquardtOptimizer(custom, start).optimize()
 assert abs(solved.atVector(X(0))[0] - 5.0) < 1e-6
 print("Custom Python factor: ok")
 
-# Python exceptions must survive the trip through C++.
+
+# Python exceptions handling for C++
 try:
     gtsam.Values().atPose2(X(0))
 except RuntimeError:
